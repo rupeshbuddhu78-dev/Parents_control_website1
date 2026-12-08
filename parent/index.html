@@ -349,21 +349,16 @@
         .live-status-card { cursor: pointer; }
         .live-status-card:hover { border-color: var(--primary); }
         .admin-announcement {
-            display:none; width:100%; margin:0 0 15px; padding:12px 15px;
+            display:none; width:100%; max-width:100%; min-width:0; box-sizing:border-box;
+            margin:0 0 15px; padding:12px 15px;
             border:1px solid var(--glass-border); border-left:4px solid var(--primary);
             border-radius:18px; background:var(--card-bg); color:var(--text-main);
             box-shadow:var(--shadow-sm); overflow:hidden;
         }
         .admin-announcement-label { display:block; margin-bottom:5px; color:var(--primary); font-size:.68rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
         .admin-announcement-preview { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; color:var(--text-main); font-size:.82rem; font-weight:600; line-height:1.4; }
+        .admin-announcement.expanded .admin-announcement-preview { display:block; overflow:visible; white-space:pre-wrap; }
         .admin-announcement-more { display:none; margin-top:5px; padding:0; border:0; background:none; color:var(--primary); font:700 .75rem 'Plus Jakarta Sans',sans-serif; cursor:pointer; }
-        .admin-message-overlay { display:none; position:fixed; inset:0; z-index:10050; padding:20px; background:rgba(0,0,0,.62); backdrop-filter:blur(7px); align-items:center; justify-content:center; }
-        .admin-message-overlay.open { display:flex; }
-        .admin-message-dialog { width:min(100%,460px); max-height:min(80vh,620px); overflow:auto; padding:20px; border:1px solid var(--glass-border); border-radius:20px; background:var(--modal-bg); color:var(--text-main); box-shadow:0 20px 55px rgba(0,0,0,.28); }
-        .admin-message-dialog-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
-        .admin-message-dialog-title { color:var(--primary); font-size:.9rem; font-weight:800; text-transform:uppercase; letter-spacing:.04em; }
-        .admin-message-close { border:0; background:transparent; color:var(--text-muted); font-size:1.5rem; cursor:pointer; line-height:1; }
-        .admin-message-full { white-space:pre-wrap; overflow-wrap:anywhere; font-size:.92rem; line-height:1.6; }
 
         /* --- SWIPE SLIDER --- */
         .slider-wrapper { width: 100%; overflow: hidden; margin-bottom: 5px; flex-grow: 1; }
@@ -821,16 +816,7 @@
         <div id="adminAnnouncement" class="admin-announcement" role="status" aria-live="polite">
             <span class="admin-announcement-label">Message from Admin</span>
             <span id="adminAnnouncementText" class="admin-announcement-preview"></span>
-            <button id="adminAnnouncementMore" class="admin-announcement-more" type="button" onclick="openAdminMessage()">Read more</button>
-        </div>
-        <div id="adminMessageOverlay" class="admin-message-overlay" role="dialog" aria-modal="true" aria-labelledby="adminMessageTitle" onclick="if(event.target===this)closeAdminMessage()">
-            <div class="admin-message-dialog">
-                <div class="admin-message-dialog-head">
-                    <span id="adminMessageTitle" class="admin-message-dialog-title">Message from Admin</span>
-                    <button class="admin-message-close" type="button" aria-label="Close message" onclick="closeAdminMessage()">&times;</button>
-                </div>
-                <div id="adminMessageFull" class="admin-message-full"></div>
-            </div>
+            <button id="adminAnnouncementMore" class="admin-announcement-more" type="button" aria-expanded="false" onclick="toggleAdminMessage()">Read more</button>
         </div>
 
         <div class="live-status-card" onclick="openLiveActivityPage()" title="Open full Live Activity history">
@@ -974,17 +960,13 @@
         const API_BASE = 'https://parents-control-website-ctia.onrender.com';
 
         let fullAdminMessage = '';
-        function openAdminMessage() {
-            if (!fullAdminMessage) return;
-            document.getElementById('adminMessageFull').textContent = fullAdminMessage;
-            document.getElementById('adminMessageOverlay').classList.add('open');
+        function toggleAdminMessage() {
+            const box = document.getElementById('adminAnnouncement');
+            const button = document.getElementById('adminAnnouncementMore');
+            const expanded = box.classList.toggle('expanded');
+            button.textContent = expanded ? 'Read less' : 'Read more';
+            button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
         }
-        function closeAdminMessage() {
-            document.getElementById('adminMessageOverlay').classList.remove('open');
-        }
-        document.addEventListener('keydown', function(event) {
-            if (event.key === 'Escape') closeAdminMessage();
-        });
 
         // Load the optional admin announcement saved in the Admin Dashboard.
         (async function loadAdminAnnouncement() {
