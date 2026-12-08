@@ -124,6 +124,20 @@
         .action-btn.danger:hover { border-color: #ff4757; color: #ff4757; }
         .section { display: none; }
         .section.active { display: block; }
+
+        .confirm-overlay { position:fixed; inset:0; z-index:20000; display:none; align-items:center; justify-content:center; padding:18px; background:rgba(3,5,12,.72); backdrop-filter:blur(8px); }
+        .confirm-overlay.open { display:flex; }
+        .confirm-dialog { width:min(100%,430px); padding:26px; border:1px solid rgba(255,255,255,.1); border-radius:22px; background:linear-gradient(145deg,#1b1b25,#111117); color:#fff; box-shadow:0 25px 80px rgba(0,0,0,.55); animation:confirmPop .18s ease-out; }
+        @keyframes confirmPop { from { opacity:0; transform:translateY(8px) scale(.98); } to { opacity:1; transform:translateY(0) scale(1); } }
+        .confirm-icon { width:48px; height:48px; display:grid; place-items:center; margin-bottom:15px; border-radius:15px; background:rgba(255,71,87,.14); color:#ff5967; font-size:1.2rem; }
+        .confirm-title { margin:0 0 8px; font-size:1.15rem; font-weight:800; }
+        .confirm-message { margin:0; color:#aaaab7; font-size:.9rem; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
+        .confirm-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:23px; }
+        .confirm-btn { min-width:105px; padding:10px 15px; border:1px solid rgba(255,255,255,.12); border-radius:10px; background:#24242e; color:#ddd; font:700 .84rem 'Plus Jakarta Sans',sans-serif; cursor:pointer; }
+        .confirm-btn:hover { filter:brightness(1.15); }
+        .confirm-btn.primary { border-color:#e33c4d; background:linear-gradient(135deg,#ef4444,#bd1e36); color:#fff; }
+        .confirm-btn.primary.neutral { border-color:#087eaa; background:linear-gradient(135deg,#0ea5e9,#2563eb); }
+        @media (max-width:480px) { .confirm-dialog { padding:22px 19px; border-radius:19px; } .confirm-actions { flex-direction:column-reverse; } .confirm-btn { width:100%; } }
         .message-editor { width:100%; min-height:150px; resize:vertical; padding:12px; color:#fff; background:#1e1e26; border:1px solid rgba(255,255,255,.12); border-radius:10px; font:inherit; line-height:1.5; }
         .message-editor:focus { outline:none; border-color:#00d2ff; }
         .message-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:12px; }
@@ -510,9 +524,45 @@
         </div>
     </div>
 
+
+    <div id="confirmOverlay" class="confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" onclick="if(event.target===this)resolveConfirmDialog(false)">
+        <div class="confirm-dialog">
+            <div class="confirm-icon"><i id="confirmIcon" class="fa-solid fa-triangle-exclamation"></i></div>
+            <h2 id="confirmTitle" class="confirm-title">Please confirm</h2>
+            <p id="confirmMessage" class="confirm-message"></p>
+            <div class="confirm-actions">
+                <button id="confirmCancel" class="confirm-btn" type="button" onclick="resolveConfirmDialog(false)">Cancel</button>
+                <button id="confirmAccept" class="confirm-btn primary" type="button" onclick="resolveConfirmDialog(true)">Confirm</button>
+            </div>
+        </div>
+    </div>
+
     <script>
         const API_BASE = window.location.origin;
         let currentUser = null;
+        let confirmDialogResolver = null;
+        function showConfirmDialog({ title = 'Please confirm', message = '', confirmText = 'Confirm', danger = true, icon = 'fa-triangle-exclamation' } = {}) {
+            const overlay = document.getElementById('confirmOverlay');
+            document.getElementById('confirmTitle').textContent = title;
+            document.getElementById('confirmMessage').textContent = message;
+            document.getElementById('confirmAccept').textContent = confirmText;
+            document.getElementById('confirmAccept').classList.toggle('neutral', !danger);
+            document.getElementById('confirmIcon').className = 'fa-solid ' + icon;
+            overlay.classList.add('open');
+            return new Promise(resolve => {
+                confirmDialogResolver = resolve;
+                setTimeout(() => document.getElementById('confirmCancel').focus(), 0);
+            });
+        }
+        function resolveConfirmDialog(accepted) {
+            const overlay = document.getElementById('confirmOverlay');
+            if (!overlay.classList.contains('open')) return;
+            overlay.classList.remove('open');
+            const resolve = confirmDialogResolver;
+            confirmDialogResolver = null;
+            if (resolve) resolve(accepted);
+        }
+        document.addEventListener('keydown', event => { if (event.key === 'Escape') resolveConfirmDialog(false); });
 
         // Auth check
         (function checkAuth() {
@@ -706,18 +756,8 @@
         
         async function deleteDeviceFully(deviceId) {
             if (!deviceId) return;
-            const ok = confirm(
-                'Delete device ' + deviceId + '?\n\n' +
-                'This will permanently remove from database:\n' +
-                '• Device pairing / credentials\n' +
-                '• Device info & history\n' +
-                '• Activity, chat, boot data\n' +
-                '• Related upload files\n\n' +
-                'The parent account, email and other account details will stay. Only this device and its device data will be removed.'
-            );
+            const ok = await showConfirmDialog({ title: 'Delete device?', confirmText: 'Delete device', message: 'Delete device ' + deviceId + ' and permanently remove its pairing, device info, history, activity, chats, boot data and related upload files?\n\nThe parent account, email and other account details will stay.', danger: true, icon: 'fa-trash' });
             if (!ok) return;
-            const ok2 = confirm('FINAL CONFIRM: Delete ALL data for ' + deviceId + '?');
-            if (!ok2) return;
             try {
                 const res = await authFetch('/api/admin/devices/' + encodeURIComponent(deviceId) + '/delete', {
                     method: 'POST',
@@ -1059,7 +1099,7 @@ async function viewDeviceDetails(deviceId) {
         }
 
         async function deletePlan(planId, planName) {
-            if (!confirm(`Are you sure you want to delete plan "${planName}"? This cannot be undone.`)) return;
+            if (!await showConfirmDialog({ title: 'Delete plan?', message: `Delete plan "${planName}"? This cannot be undone.`, confirmText: 'Delete plan', danger: true, icon: 'fa-trash' })) return;
             try {
                 const res = await authFetch(`/api/admin/plans/${planId}`, { method: 'DELETE' });
                 if (res.ok) {
@@ -1247,7 +1287,7 @@ async function viewDeviceDetails(deviceId) {
 
         async function deleteParentAccount(id, email) {
             if (!id || !email) return;
-            const confirmed = confirm('Permanently delete parent account ' + email + '?\n\nThis removes the account, its devices and stored device history/chats, subscriptions, payments and login tokens. This cannot be undone.');
+            const confirmed = await showConfirmDialog({ title: 'Delete parent account?', confirmText: 'Delete account', message: 'Permanently delete ' + email + ' and its devices, stored device data, subscriptions, payments and login tokens? This cannot be undone.', danger: true, icon: 'fa-user-xmark' });
             if (!confirmed) return;
             try {
                 const res = await authFetch('/api/admin/parents/' + encodeURIComponent(id), {
@@ -1270,6 +1310,8 @@ async function viewDeviceDetails(deviceId) {
         }
 
         async function logout() {
+            const confirmed = await showConfirmDialog({ title: 'Log out?', message: 'Are you sure you want to log out of the admin dashboard?', confirmText: 'Log out', danger: false, icon: 'fa-right-from-bracket' });
+            if (!confirmed) return;
             try {
                 const token = localStorage.getItem('access_token');
                 const refreshToken = localStorage.getItem('refresh_token');
@@ -1427,7 +1469,7 @@ async function uploadVideo() {
         }
 
         async function deleteVideo(videoId) {
-            if (!confirm('Delete this video?')) return;
+            if (!await showConfirmDialog({ title: 'Delete video?', message: 'This video will be permanently removed.', confirmText: 'Delete video', danger: true, icon: 'fa-trash' })) return;
             try {
                 const res = await authFetch(`/api/admin/videos/${videoId}`, { method: 'DELETE' });
                 if (res.ok) { alert('Video deleted'); loadVideos(); }
@@ -1632,7 +1674,7 @@ async function uploadVideo() {
 
         async function lockAllFeatures(locked) {
             const action = locked ? 'LOCK' : 'UNLOCK';
-            if (!confirm(`Are you sure you want to ${action.toLowerCase()} ALL features?`)) return;
+            if (!await showConfirmDialog({ title: action === 'LOCK' ? 'Lock all features?' : 'Unlock all features?', message: `Are you sure you want to ${action.toLowerCase()} all features?`, confirmText: action === 'LOCK' ? 'Lock all' : 'Unlock all', danger: action === 'LOCK', icon: action === 'LOCK' ? 'fa-lock' : 'fa-lock-open' })) return;
             
             try {
                 const res = await authFetch('/api/admin/settings/features-lock-all', {

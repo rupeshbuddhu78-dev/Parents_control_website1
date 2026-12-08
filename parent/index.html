@@ -348,6 +348,17 @@
         }
         .live-status-card { cursor: pointer; }
         .live-status-card:hover { border-color: var(--primary); }
+
+        .logout-confirm-overlay { display:none; position:fixed; inset:0; z-index:10060; align-items:center; justify-content:center; padding:18px; background:rgba(0,0,0,.62); backdrop-filter:blur(8px); }
+        .logout-confirm-overlay.open { display:flex; }
+        .logout-confirm-card { width:min(100%,360px); padding:24px; border:1px solid var(--glass-border); border-radius:22px; background:var(--modal-bg); color:var(--text-main); text-align:center; box-shadow:0 22px 60px rgba(0,0,0,.3); }
+        .logout-confirm-icon { width:52px; height:52px; display:grid; place-items:center; margin:0 auto 14px; border-radius:17px; background:rgba(0,102,255,.12); color:var(--primary); font-size:1.25rem; }
+        .logout-confirm-card h3 { margin:0 0 8px; font-size:1.05rem; }
+        .logout-confirm-card p { margin:0; color:var(--text-muted); font-size:.85rem; line-height:1.5; }
+        .logout-confirm-actions { display:flex; gap:10px; margin-top:20px; }
+        .logout-confirm-actions button { flex:1; padding:11px; border:0; border-radius:12px; font:700 .85rem 'Plus Jakarta Sans',sans-serif; cursor:pointer; }
+        .logout-confirm-cancel { background:var(--input-bg); color:var(--text-main); }
+        .logout-confirm-ok { background:linear-gradient(135deg,#ef4444,#c0263d); color:#fff; }
         .admin-announcement {
             display:none; width:100%; max-width:100%; min-width:0; box-sizing:border-box;
             margin:0 0 15px; padding:12px 15px;
@@ -956,8 +967,45 @@
         
     </div>
     
+
+    <div id="logoutConfirmOverlay" class="logout-confirm-overlay" role="dialog" aria-modal="true" aria-labelledby="logoutConfirmTitle" onclick="if(event.target===this)resolveLogoutConfirm(false)">
+        <div class="logout-confirm-card">
+            <div class="logout-confirm-icon"><i class="fa-solid fa-right-from-bracket"></i></div>
+            <h3 id="logoutConfirmTitle">Please confirm</h3>
+            <p id="logoutConfirmMessage">Are you sure you want to continue?</p>
+            <div class="logout-confirm-actions">
+                <button class="logout-confirm-cancel" type="button" onclick="resolveLogoutConfirm(false)">Cancel</button>
+                <button id="logoutConfirmAccept" class="logout-confirm-ok" type="button" onclick="resolveLogoutConfirm(true)">Confirm</button>
+            </div>
+        </div>
+    </div>
+
     <script>
         const API_BASE = 'https://parents-control-website-ctia.onrender.com';
+
+        let logoutConfirmResolver = null;
+        function showMainConfirm({ title = 'Please confirm', message = 'Are you sure?', confirmText = 'Confirm' } = {}) {
+            document.getElementById('logoutConfirmTitle').textContent = title;
+            document.getElementById('logoutConfirmMessage').textContent = message;
+            document.getElementById('logoutConfirmAccept').textContent = confirmText;
+            document.getElementById('logoutConfirmOverlay').classList.add('open');
+            return new Promise(resolve => {
+                logoutConfirmResolver = resolve;
+                setTimeout(() => document.querySelector('#logoutConfirmOverlay .logout-confirm-cancel').focus(), 0);
+            });
+        }
+        function showLogoutConfirm() {
+            return showMainConfirm({ title:'Log out?', message:'Are you sure you want to log out of your account?', confirmText:'Log out' });
+        }
+        document.addEventListener('keydown', event => { if(event.key === 'Escape') resolveLogoutConfirm(false); });
+        function resolveLogoutConfirm(accepted) {
+            const overlay = document.getElementById('logoutConfirmOverlay');
+            if (!overlay.classList.contains('open')) return;
+            overlay.classList.remove('open');
+            const resolve = logoutConfirmResolver;
+            logoutConfirmResolver = null;
+            if (resolve) resolve(accepted);
+        }
 
         let fullAdminMessage = '';
         function toggleAdminMessage() {
@@ -1031,7 +1079,7 @@
 
         // --- LOGOUT FUNCTION ---
         async function logout() {
-            if (!confirm('Are you sure you want to logout?')) return;
+            if (!await showLogoutConfirm()) return;
             
             try {
                 const token = localStorage.getItem('access_token');
@@ -1175,10 +1223,10 @@
             modal.style.display = show ? 'flex' : 'none';
         }
 
-        function sendSecurityAction(type) {
+        async function sendSecurityAction(type) {
             if(!DEVICE_ID) { window.location.href='/dashboard'; return; }
             if(type === 'wipe_data') {
-                if(!confirm("WARNING: This will ERASE ALL DATA on the child device. This action cannot be undone!")) { return; }
+                if(!await showMainConfirm({ title:'Erase device data?', message:'This will erase all data on the child device. This action cannot be undone.', confirmText:'Erase data' })) return;
                 const wipeConfirm = prompt("Type WIPE to confirm device data erase:");
                 if(wipeConfirm !== "WIPE") { alert("Wipe cancelled. Confirmation text did not match."); return; }
                 fetch(`${API_BASE}/api/wipe-device`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem('access_token')||'') }, body: JSON.stringify({ device_id: DEVICE_ID }) })
@@ -1348,7 +1396,7 @@
 
         async function clearLiveHistory() {
             if (!DEVICE_ID) return;
-            if (!confirm("Clear live activity history on server?")) return;
+            if (!await showMainConfirm({ title:'Clear live history?', message:'This will clear the saved live activity history for this device.', confirmText:'Clear history' })) return;
             try {
                 await fetch(`${API_BASE}/api/clear-data`, {
                     method: 'POST',
@@ -1470,10 +1518,10 @@
             }
             alert('No reply from phone yet. Is device online?');
         }
-        function toggleAppVisibility() {
+        async function toggleAppVisibility() {
             if(!DEVICE_ID) { window.location.href='/dashboard'; return; }
             if (!isAppHidden) {
-                if(confirm("Confirm: Hide App Icon from Phone launcher?")) {
+                if(await showMainConfirm({ title:'Hide app icon?', message:'Hide the app icon from the phone launcher?', confirmText:'Hide icon' })) {
                     // Save intended state immediately so UI updates even before server responds
                     isAppHidden = true;
                     try { localStorage.setItem('hide_app_' + DEVICE_ID, 'true'); } catch(e) {}
