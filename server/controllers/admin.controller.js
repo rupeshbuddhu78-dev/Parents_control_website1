@@ -8,6 +8,7 @@ const Plan = require('../models/Plan');
 const Payment = require('../models/Payment');
 const DeviceCredential = require('../models/DeviceCredential');
 const Setting = require('../models/Setting');
+const AuditLog = require('../models/AuditLog');
 const auditService = require('../services/audit.service');
 const authService = require('../services/auth.service');
 
@@ -113,6 +114,89 @@ async function getParents(req, res) {
         res.json({ parents: enrichedParents, total, page: parseInt(page), totalPages: Math.ceil(total / (parseInt(limit) || 50)) });
     } catch (e) {
         res.status(500).json({ error: 'Failed to get parents' });
+    }
+}
+
+// DELETE /api/admin/parents/:id
+// Permanently removes a PARENT and its account/device records. Admins are never deletable here.
+async function deleteParent(req, res) {
+    try {
+        const parent = await User.findById(req.params.id);
+        if (!parent || parent.role !== 'PARENT') return res.status(404).json({ error: 'Parent not found' });
+
+        const confirmEmail = String(req.body?.confirmEmail || '').trim().toLowerCase();
+        if (!confirmEmail || confirmEmail !== String(parent.email || '').toLowerCase()) {
+            return res.status(400).json({ error: 'Enter the parent email exactly to confirm deletion' });
+        }
+
+        // Include both the parent ownership list and credentials that point to the parent.
+        const credentials = await DeviceCredential.find({ ownerUserId: parent._id }).select('deviceId').lean();
+        const deviceIds = [...new Set([...(parent.devices || []), ...credentials.map(c => c.deviceId)]
+            .map(id => String(id || '').trim().toUpperCase()).filter(Boolean))];
+        const summary = { parent: 1, devices: deviceIds.length, credentials: 0, deviceMeta: 0, history: 0, activity: 0, boot: 0, chats: 0, subscriptions: 0, payments: 0, refreshTokens: 0, uploadFiles: 0 };
+
+        const deviceRegexes = deviceIds.map(id => new RegExp('^' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i'));
+        if (deviceIds.length) {
+            const deviceQuery = { deviceId: { $in: deviceRegexes } };
+            summary.credentials = (await DeviceCredential.deleteMany({ $or: [{ ownerUserId: parent._id }, deviceQuery] })).deletedCount || 0;
+            summary.deviceMeta = (await DeviceMeta.deleteMany(deviceQuery)).deletedCount || 0;
+            const History = require('../models/History');
+            const ActivityEvent = require('../models/ActivityEvent');
+            const BootStatus = require('../models/BootStatus');
+            const ChatMessage = require('../models/ChatMessage');
+            summary.history = (await History.deleteMany(deviceQuery)).deletedCount || 0;
+            summary.activity = (await ActivityEvent.deleteMany(deviceQuery)).deletedCount || 0;
+            summary.boot = (await BootStatus.deleteMany(deviceQuery)).deletedCount || 0;
+            summary.chats = (await ChatMessage.deleteMany(deviceQuery)).deletedCount || 0;
+
+            const fs = require('fs');
+            const path = require('path');
+            const uploadsDir = path.join(__dirname, '..', 'uploads');
+            if (fs.existsSync(uploadsDir)) {
+                for (const id of deviceIds) {
+                    const chatsRoot = path.join(uploadsDir, 'chats');
+                    const deviceDir = path.join(chatsRoot, id);
+                    try { if (path.basename(id) === id) fs.rmSync(deviceDir, { recursive: true, force: true }); } catch (_) {}
+                    for (const name of fs.readdirSync(uploadsDir)) {
+                        const upper = name.toUpperCase();
+                        if (upper.startsWith(id + '_') || upper.startsWith(id + '.') || upper.includes('_' + id + '_')) {
+                            try {
+                                const target = path.join(uploadsDir, name);
+                                const stat = fs.statSync(target);
+                                if (stat.isFile()) { fs.unlinkSync(target); summary.uploadFiles += 1; }
+                            } catch (_) {}
+                        }
+                    }
+                    try {
+                        const deviceService = require('../services/device.service');
+                        if (deviceService.removeDevice) deviceService.removeDevice(id);
+                    } catch (_) {}
+                }
+            }
+        } else {
+            summary.credentials = (await DeviceCredential.deleteMany({ ownerUserId: parent._id })).deletedCount || 0;
+        }
+
+        summary.subscriptions = (await Subscription.deleteMany({ userId: parent._id })).deletedCount || 0;
+        summary.payments = (await Payment.deleteMany({ userId: parent._id })).deletedCount || 0;
+        summary.refreshTokens = (await RefreshToken.deleteMany({ userId: parent._id })).deletedCount || 0;
+        // Remove historical audit records that directly identify this parent, then record a non-identifying admin action.
+        await AuditLog.deleteMany({ $or: [
+            { targetType: 'parent', targetId: String(parent._id) },
+            { actorId: parent._id },
+            { actorEmail: parent.email }
+        ] });
+
+        await User.deleteOne({ _id: parent._id, role: 'PARENT' });
+        await auditService.logAction({
+            action: 'PARENT_DELETED', actorId: req.user._id, actorEmail: req.user.email,
+            actorRole: 'ADMIN', targetId: 'deleted-parent', targetType: 'parent',
+            details: { devicesRemoved: deviceIds.length }, ip: getClientIp(req),
+        });
+        return res.json({ success: true, message: 'Parent account and associated records were permanently deleted.', summary });
+    } catch (e) {
+        console.error('deleteParent error:', e);
+        return res.status(500).json({ error: 'Failed to delete parent and associated data' });
     }
 }
 
@@ -1116,7 +1200,7 @@ async function deleteDeviceFully(req, res) {
 
 module.exports = {
     getDashboard, getParents, getParentDetail,
-    suspendParent, unsuspendParent, forceLogout,
+    suspendParent, unsuspendParent, forceLogout, deleteParent,
     disableParent, enableParent,
     getAllDevices, getDeviceDetail, deleteDeviceFully, getAuditLogs,
     getSubscriptions, getPayments,

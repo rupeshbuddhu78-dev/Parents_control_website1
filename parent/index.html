@@ -348,6 +348,13 @@
         }
         .live-status-card { cursor: pointer; }
         .live-status-card:hover { border-color: var(--primary); }
+        .admin-announcement {
+            display:none; width:90%; max-width:420px; margin:0 0 14px; padding:13px 16px;
+            border:1px solid var(--glass-border); border-left:4px solid var(--primary);
+            border-radius:16px; background:var(--card-bg); color:var(--text-main);
+            box-shadow:var(--shadow-sm); white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.45;
+        }
+        .admin-announcement-label { display:block; margin-bottom:5px; color:var(--primary); font-size:.68rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
 
         /* --- SWIPE SLIDER --- */
         .slider-wrapper { width: 100%; overflow: hidden; margin-bottom: 5px; flex-grow: 1; }
@@ -802,6 +809,11 @@
             <div id="batteryStatus"><i class="fa-solid fa-bolt" style="font-size: 0.65rem;"></i> Waiting...</div>
         </div>
 
+        <div id="adminAnnouncement" class="admin-announcement" role="status" aria-live="polite">
+            <span class="admin-announcement-label">Message from Admin</span>
+            <span id="adminAnnouncementText"></span>
+        </div>
+
         <div class="live-status-card" onclick="openLiveActivityPage()" title="Open full Live Activity history">
             <div class="live-icon" id="liveIcon">
                 <i class="fa-solid fa-pulse"></i>
@@ -941,6 +953,20 @@
     
     <script>
         const API_BASE = 'https://parents-control-website-ctia.onrender.com';
+
+        // Load the optional admin announcement saved in the Admin Dashboard.
+        (async function loadAdminAnnouncement() {
+            try {
+                const response = await fetch(API_BASE + '/api/site-content?page=home', { cache: 'no-store' });
+                if (!response.ok) return;
+                const content = await response.json();
+                const message = content && content.items && content.items.dashboard_message;
+                if (typeof message !== 'string' || !message.trim()) return;
+                const box = document.getElementById('adminAnnouncement');
+                document.getElementById('adminAnnouncementText').textContent = message.trim();
+                box.style.display = 'block';
+            } catch (error) { console.warn('Admin dashboard message not available', error); }
+        })();
 
         // Fetch APK download URL from server
         (async function loadApkUrl() {

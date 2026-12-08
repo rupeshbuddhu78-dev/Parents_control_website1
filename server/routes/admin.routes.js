@@ -44,6 +44,7 @@ router.use('/admin', authenticateUser, requireAdmin, checkAccountStatus);
 router.get('/admin/dashboard', ctrl.getDashboard);
 router.get('/admin/parents', ctrl.getParents);
 router.get('/admin/parents/:id', ctrl.getParentDetail);
+router.delete('/admin/parents/:id', ctrl.deleteParent);
 router.post('/admin/parents/:id/suspend', ctrl.suspendParent);
 router.post('/admin/parents/:id/unsuspend', ctrl.unsuspendParent);
 router.post('/admin/parents/:id/force-logout', ctrl.forceLogout);

@@ -124,7 +124,38 @@
         .action-btn.danger:hover { border-color: #ff4757; color: #ff4757; }
         .section { display: none; }
         .section.active { display: block; }
-        @media (max-width: 768px) { .sidebar { width: 60px; } .sidebar-header h2, .sidebar-header p, .nav-item span { display: none; } .main-content { margin-left: 60px; } }
+        .message-editor { width:100%; min-height:150px; resize:vertical; padding:12px; color:#fff; background:#1e1e26; border:1px solid rgba(255,255,255,.12); border-radius:10px; font:inherit; line-height:1.5; }
+        .message-editor:focus { outline:none; border-color:#00d2ff; }
+        .message-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:12px; }
+        .status-note { color:#8b8b98; font-size:.8rem; }
+        @media (max-width: 768px) {
+            .sidebar { width:60px; overflow-y:auto; }
+            .sidebar-header h2, .sidebar-header p, .nav-item span { display:none; }
+            .sidebar-header { padding:0 0 16px; text-align:center; }
+            .nav-item { justify-content:center; padding:13px 0; gap:0; }
+            .main-content { margin-left:60px; min-width:0; padding:12px; }
+            .top-bar { gap:10px; padding:12px; }
+            .top-bar h1 { min-width:0; font-size:1.05rem; }
+            .top-bar > div { min-width:0; gap:8px !important; }
+            .btn-logout { padding:8px 10px; white-space:nowrap; }
+            .panel { padding:14px; }
+            .panel-header { align-items:stretch; flex-direction:column; }
+            .search-input { width:100%; max-width:none; }
+        }
+        @media (max-width: 480px) {
+            .main-content { margin-left:52px; padding:8px; }
+            .sidebar { width:52px; }
+            .top-bar { align-items:flex-start; }
+            .top-bar > div > div { display:none !important; }
+            .top-bar h1 { font-size:.98rem; }
+            .btn-logout { font-size:.72rem; padding:8px; }
+            .stats-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+            .stat-card { padding:13px; min-width:0; }
+            .stat-card .stat-value { font-size:1.45rem; }
+            .panel { padding:11px; overflow:hidden; }
+            .panel > div[style*="overflow-x:auto"] { max-width:100%; }
+            .action-btn { padding:7px 9px; }
+        }
     </style>
 </head>
 <body>
@@ -145,6 +176,7 @@
         <div class="nav-item active" onclick="showSection('dashboard')"><i class="fa-solid fa-chart-line"></i><span>Dashboard</span></div>
         <div class="nav-item" onclick="showSection('parents')"><i class="fa-solid fa-users"></i><span>Parents</span></div>
         <div class="nav-item" onclick="showSection('devices')"><i class="fa-solid fa-mobile-screen"></i><span>Devices</span></div>
+        <div class="nav-item" onclick="showSection('message')"><i class="fa-solid fa-message"></i><span>Message</span></div>
         <div class="nav-item" onclick="showSection('plans')"><i class="fa-solid fa-tags"></i><span>Plans</span></div>
         <div class="nav-item" onclick="showSection('subscriptions')"><i class="fa-solid fa-crown"></i><span>Subscriptions</span></div>
         <div class="nav-item" onclick="showSection('payments')"><i class="fa-solid fa-credit-card"></i><span>Payments</span></div>
@@ -207,6 +239,20 @@
                         <thead><tr><th>Device ID</th><th>Model</th><th>Owner</th><th>Last Seen</th><th>Actions</th></tr></thead>
                         <tbody id="devicesTable"></tbody>
                     </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Admin dashboard announcement -->
+        <div id="section-message" class="section">
+            <div class="panel">
+                <div class="panel-header"><h3>Dashboard Message</h3></div>
+                <p style="color:#999;font-size:.85rem;line-height:1.6;margin-bottom:14px;">Write an announcement for users. It appears on the main device dashboard, directly above Live Activity. Clear the text and save to hide it.</p>
+                <textarea id="dashboardMessageInput" class="message-editor" maxlength="1000" placeholder="Type a message for the dashboard..."></textarea>
+                <div class="message-actions">
+                    <button class="action-btn" onclick="saveDashboardMessage()" style="background:#087eaa;color:#fff;border-color:#087eaa;padding:10px 15px;"><i class="fa-solid fa-check"></i> Save Message</button>
+                    <button class="action-btn danger" onclick="clearDashboardMessage()" style="padding:10px 15px;"><i class="fa-solid fa-trash"></i> Clear Message</button>
+                    <span id="dashboardMessageStatus" class="status-note" aria-live="polite"></span>
                 </div>
             </div>
         </div>
@@ -483,12 +529,13 @@
             document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
             document.getElementById('section-' + name).classList.add('active');
             event.currentTarget.classList.add('active');
-            const titles = { dashboard: 'Dashboard', parents: 'Parent Management', devices: 'Device Management', plans: 'Plans Management', subscriptions: 'Subscriptions', payments: 'Payments', audit: 'Audit Logs', videos: 'Video Management', settings: 'Admin Settings' };
+            const titles = { dashboard: 'Dashboard', parents: 'Parent Management', devices: 'Device Management', message: 'Dashboard Message', plans: 'Plans Management', subscriptions: 'Subscriptions', payments: 'Payments', audit: 'Audit Logs', videos: 'Video Management', settings: 'Admin Settings' };
             document.getElementById('sectionTitle').textContent = titles[name] || name;
 
             if (name === 'dashboard') loadDashboard();
             if (name === 'parents') loadParents();
             if (name === 'devices') loadDevices();
+            if (name === 'message') loadDashboardMessage();
             if (name === 'plans') { loadPlans(); loadPlansData(); }
             if (name === 'subscriptions') loadSubscriptions();
             if (name === 'payments') loadPayments();
@@ -561,6 +608,7 @@
                             ${p.status === 'active' ? `<button class="action-btn danger" onclick="suspendParent('${p._id}')">Suspend</button>` : ''}
                             ${p.status === 'suspended' ? `<button class="action-btn" onclick="unsuspendParent('${p._id}')">Unsuspend</button>` : ''}
                             <button class="action-btn" onclick="forceLogout('${p._id}')">Logout</button>
+                            <button class="action-btn danger" style="background:#dc2626;color:#fff;border-color:#dc2626;margin-left:4px;" title="Permanently delete this parent account and associated data" onclick="deleteParentAccount('${p._id}', decodeURIComponent('${encodeURIComponent(p.email || '').replace(/'/g, '%27')}'))"><i class="fa-solid fa-trash"></i> Delete Parent</button>
                         </td>
                     </tr>
                 `).join('');
@@ -568,6 +616,38 @@
         }
 
         function searchParents() { loadParents(document.getElementById('parentSearch').value); }
+
+        async function loadDashboardMessage() {
+            const status = document.getElementById('dashboardMessageStatus');
+            try {
+                const res = await authFetch('/api/admin/site-content?page=home');
+                if (!res.ok) throw new Error('Could not load message');
+                const content = await res.json();
+                const entry = (content.items || []).find(item => item.key === 'dashboard_message');
+                document.getElementById('dashboardMessageInput').value = entry && typeof entry.value === 'string' ? entry.value : '';
+                status.textContent = '';
+            } catch (e) { status.textContent = e.message || 'Could not load message'; }
+        }
+
+        async function saveDashboardMessage() {
+            const value = document.getElementById('dashboardMessageInput').value.trim();
+            const status = document.getElementById('dashboardMessageStatus');
+            status.textContent = 'Saving...';
+            try {
+                const res = await authFetch('/api/admin/site-content/item', {
+                    method: 'PATCH',
+                    body: JSON.stringify({ page:'home', key:'dashboard_message', label:'Dashboard message', value, type:'text', section:'dashboard', order:0 })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || 'Could not save message');
+                status.textContent = value ? 'Message saved and visible on dashboard.' : 'Message cleared.';
+            } catch (e) { status.textContent = e.message || 'Could not save message'; }
+        }
+
+        function clearDashboardMessage() {
+            document.getElementById('dashboardMessageInput').value = '';
+            saveDashboardMessage();
+        }
 
         async function loadDevices(search = '') {
             try {
@@ -606,7 +686,7 @@
                         <td>${lastSeenText}</td>
                         <td style="white-space:nowrap;">
                             <button class="action-btn" onclick="viewDeviceDetails('${d.deviceId}')">View</button>
-                            <button class="action-btn" style="background:#dc2626;margin-left:6px;" onclick="deleteDeviceFully('${d.deviceId}')">Delete</button>
+                            <button class="action-btn danger" style="background:#dc2626;color:#fff;border-color:#dc2626;margin-left:6px;" title="Permanently remove this device and its stored device data; the parent account remains" onclick="deleteDeviceFully('${d.deviceId}')"><i class="fa-solid fa-trash"></i> Delete Device</button>
                         </td>
                     </tr>
                     `;
@@ -633,7 +713,7 @@
                 '• Device info & history\n' +
                 '• Activity, chat, boot data\n' +
                 '• Related upload files\n\n' +
-                'Parent account stays. Device ID can be added again later.'
+                'The parent account, email and other account details will stay. Only this device and its device data will be removed.'
             );
             if (!ok) return;
             const ok2 = confirm('FINAL CONFIRM: Delete ALL data for ' + deviceId + '?');
@@ -1163,6 +1243,29 @@ async function viewDeviceDetails(deviceId) {
                 if (res.ok) { alert('Parent unsuspended'); loadParents(); }
                 else { const d = await res.json(); alert(d.error || 'Failed'); }
             } catch (e) { alert('Error: ' + e.message); }
+        }
+
+        async function deleteParentAccount(id, email) {
+            if (!id || !email) return;
+            const confirmed = confirm('Permanently delete parent account ' + email + '?\n\nThis removes the account, its devices and stored device history/chats, subscriptions, payments and login tokens. This cannot be undone.');
+            if (!confirmed) return;
+            const typedEmail = prompt('To confirm permanent deletion, type this parent email exactly:\n' + email);
+            if (typedEmail === null) return;
+            if (typedEmail.trim().toLowerCase() !== email.trim().toLowerCase()) {
+                alert('Email did not match. No account was deleted.');
+                return;
+            }
+            try {
+                const res = await authFetch('/api/admin/parents/' + encodeURIComponent(id), {
+                    method: 'DELETE',
+                    body: JSON.stringify({ confirmEmail: typedEmail.trim() })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) { alert(data.error || 'Parent deletion failed'); return; }
+                alert(data.message || 'Parent account deleted.');
+                loadParents(document.getElementById('parentSearch').value || '');
+                loadDashboard();
+            } catch (e) { alert('Parent deletion failed: ' + (e.message || e)); }
         }
 
         async function forceLogout(id) {
