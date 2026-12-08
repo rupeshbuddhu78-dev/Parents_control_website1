@@ -1249,16 +1249,9 @@ async function viewDeviceDetails(deviceId) {
             if (!id || !email) return;
             const confirmed = confirm('Permanently delete parent account ' + email + '?\n\nThis removes the account, its devices and stored device history/chats, subscriptions, payments and login tokens. This cannot be undone.');
             if (!confirmed) return;
-            const typedEmail = prompt('To confirm permanent deletion, type this parent email exactly:\n' + email);
-            if (typedEmail === null) return;
-            if (typedEmail.trim().toLowerCase() !== email.trim().toLowerCase()) {
-                alert('Email did not match. No account was deleted.');
-                return;
-            }
             try {
                 const res = await authFetch('/api/admin/parents/' + encodeURIComponent(id), {
-                    method: 'DELETE',
-                    body: JSON.stringify({ confirmEmail: typedEmail.trim() })
+                    method: 'DELETE'
                 });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) { alert(data.error || 'Parent deletion failed'); return; }

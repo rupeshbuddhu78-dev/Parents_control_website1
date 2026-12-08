@@ -124,11 +124,6 @@ async function deleteParent(req, res) {
         const parent = await User.findById(req.params.id);
         if (!parent || parent.role !== 'PARENT') return res.status(404).json({ error: 'Parent not found' });
 
-        const confirmEmail = String(req.body?.confirmEmail || '').trim().toLowerCase();
-        if (!confirmEmail || confirmEmail !== String(parent.email || '').toLowerCase()) {
-            return res.status(400).json({ error: 'Enter the parent email exactly to confirm deletion' });
-        }
-
         // Include both the parent ownership list and credentials that point to the parent.
         const credentials = await DeviceCredential.find({ ownerUserId: parent._id }).select('deviceId').lean();
         const deviceIds = [...new Set([...(parent.devices || []), ...credentials.map(c => c.deviceId)]
