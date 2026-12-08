@@ -39,9 +39,17 @@ router.post('/parent/add-device', authenticateUser, checkAccountStatus, async (r
             return res.status(400).json({ error: 'Device already added' });
         }
 
-        // Prevent claiming a device already credentialed to another parent
+        // Reject a device only if the credential's parent account still lists it.
+        // Old credentials can remain active after legacy/manual unlink operations; those
+        // orphaned records must not block a new, legitimate pairing indefinitely.
         const existingCred = await DeviceCredential.findOne({ deviceId: normalizedId }).lean();
+        let isPairedToAnotherParent = false;
         if (existingCred && existingCred.ownerUserId && String(existingCred.ownerUserId) !== String(user._id) && existingCred.isActive) {
+            const previousOwner = await User.findOne({ _id: existingCred.ownerUserId, role: 'PARENT' }).select('devices').lean();
+            const previousOwnerDevices = (previousOwner?.devices || []).map(d => String(d).trim().toUpperCase());
+            isPairedToAnotherParent = previousOwnerDevices.includes(normalizedId);
+        }
+        if (isPairedToAnotherParent) {
             return res.status(403).json({ error: 'Device is already paired with another parent' });
         }
 
