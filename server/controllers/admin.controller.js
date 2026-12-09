@@ -881,6 +881,40 @@ async function setApkUrl(req, res) {
     }
 }
 
+async function getPremiumPopupSetting(req, res) {
+    try {
+        const enabled = await Setting.get('premium_popup_enabled', true);
+        res.json({ enabled: enabled !== false });
+    } catch (e) {
+        res.status(500).json({ error: 'Failed to get premium popup setting' });
+    }
+}
+
+async function setPremiumPopupSetting(req, res) {
+    try {
+        const { enabled } = req.body;
+        if (typeof enabled !== 'boolean') {
+            return res.status(400).json({ error: 'enabled must be a boolean' });
+        }
+
+        await Setting.set('premium_popup_enabled', enabled, 'Show premium plan popup after feature use');
+        await auditService.logAction({
+            action: 'PREMIUM_POPUP_SETTING_UPDATED',
+            actorId: req.user._id,
+            actorEmail: req.user.email,
+            actorRole: 'ADMIN',
+            targetType: 'setting',
+            targetId: 'premium_popup_enabled',
+            details: { enabled },
+            ip: getClientIp(req),
+        });
+
+        res.json({ success: true, enabled });
+    } catch (e) {
+        res.status(500).json({ error: 'Failed to update premium popup setting' });
+    }
+}
+
 // Admin Settings
 async function changeAdminName(req, res) {
     try {
@@ -1197,6 +1231,6 @@ module.exports = {
     getVideos, uploadVideo, deleteVideo, uploadVideoThumbnail,
     changeAdminName, changeAdminPassword,
     getFeatureLocks, setFeatureLock, lockAllFeatures,
-    getApkUrl, setApkUrl,
+    getApkUrl, setApkUrl, getPremiumPopupSetting, setPremiumPopupSetting,
     ALL_FEATURES,
 };

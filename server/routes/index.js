@@ -28,6 +28,18 @@ module.exports = function (app, io) {
         }
     });
 
+    // Public read-only setting: parent pages need to honor the admin's popup toggle.
+    app.get('/api/settings/premium-popup', async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        try {
+            const Setting = require('../models/Setting');
+            const enabled = await Setting.get('premium_popup_enabled', true);
+            res.json({ enabled: enabled !== false });
+        } catch (e) {
+            res.status(503).json({ error: 'Premium popup setting unavailable' });
+        }
+    });
+
     // Same-origin APK download: redirect to hosted file (fixes catbox/browser block on direct <a>)
     app.get('/api/download-apk', async (req, res) => {
         try {

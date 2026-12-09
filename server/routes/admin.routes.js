@@ -69,6 +69,8 @@ router.put('/admin/settings/name', ctrl.changeAdminName);
 router.put('/admin/settings/password', ctrl.changeAdminPassword);
 router.get('/admin/settings/apk-url', ctrl.getApkUrl);
 router.put('/admin/settings/apk-url', ctrl.setApkUrl);
+router.get('/admin/settings/premium-popup', ctrl.getPremiumPopupSetting);
+router.put('/admin/settings/premium-popup', ctrl.setPremiumPopupSetting);
 
 // Individual Feature Lock/Unlock
 router.get('/admin/settings/features', ctrl.getFeatureLocks);

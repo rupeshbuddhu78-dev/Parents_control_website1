@@ -454,6 +454,19 @@
             <div class="panel">
                 <div class="panel-header"><h3>Admin Settings</h3></div>
                 <div style="display:grid;gap:20px;">
+                    <!-- Premium popup visibility -->
+                    <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:20px;">
+                        <h4 style="margin:0 0 10px;color:#00d2ff;display:flex;align-items:center;gap:8px;">
+                            <i class="fa-solid fa-crown"></i> Premium Plan Popup
+                        </h4>
+                        <p style="margin:0 0 14px;font-size:12px;color:#888;line-height:1.5;">
+                            ON karne par free users ko feature use karke dashboard par wapas aane ke baad premium plans ka popup dikhega. OFF karne par popup kahin bhi nahi dikhega.
+                        </p>
+                        <label style="display:inline-flex;align-items:center;gap:10px;color:#ddd;font-size:13px;font-weight:600;cursor:pointer;">
+                            <input type="checkbox" id="premiumPopupEnabled" onchange="savePremiumPopupSetting(this.checked)" disabled>
+                            <span id="premiumPopupStatus">Loading setting…</span>
+                        </label>
+                    </div>
                     <!-- APK Download URL -->
                     <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:20px;">
                         <h4 style="margin:0 0 16px;color:#00d2ff;display:flex;align-items:center;gap:8px;">
@@ -591,7 +604,7 @@
             if (name === 'payments') loadPayments();
             if (name === 'audit') loadAuditLogs();
             if (name === 'videos') loadVideos();
-            if (name === 'settings') { loadFeatureLocks(); loadApkUrl(); }
+            if (name === 'settings') { loadPremiumPopupSetting(); loadFeatureLocks(); loadApkUrl(); }
         }
 
         async function authFetch(url, options = {}) {
@@ -1484,6 +1497,46 @@ async function uploadVideo() {
                 const data = await res.json();
                 document.getElementById('apkUrlInput').value = data.url || '';
             } catch (e) { console.error(e); }
+        }
+
+        async function loadPremiumPopupSetting() {
+            const input = document.getElementById('premiumPopupEnabled');
+            const status = document.getElementById('premiumPopupStatus');
+            if (!input || !status) return;
+            input.disabled = true;
+            try {
+                const res = await authFetch('/api/admin/settings/premium-popup');
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to load setting');
+                input.checked = data.enabled !== false;
+                status.textContent = input.checked ? 'ON — popup enabled' : 'OFF — popup hidden';
+            } catch (e) {
+                status.textContent = 'Could not load setting';
+                console.error('Failed to load premium popup setting:', e);
+            } finally {
+                input.disabled = false;
+            }
+        }
+
+        async function savePremiumPopupSetting(enabled) {
+            const input = document.getElementById('premiumPopupEnabled');
+            const status = document.getElementById('premiumPopupStatus');
+            input.disabled = true;
+            try {
+                const res = await authFetch('/api/admin/settings/premium-popup', {
+                    method: 'PUT',
+                    body: JSON.stringify({ enabled: !!enabled })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to save setting');
+                input.checked = data.enabled === true;
+                status.textContent = input.checked ? 'ON — popup enabled' : 'OFF — popup hidden';
+            } catch (e) {
+                alert('Premium popup setting save nahi hui: ' + e.message);
+                await loadPremiumPopupSetting();
+            } finally {
+                input.disabled = false;
+            }
         }
 
         async function saveApkUrl() {

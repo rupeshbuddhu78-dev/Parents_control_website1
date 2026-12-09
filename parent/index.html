@@ -1641,6 +1641,8 @@
         let featureLocks = {};
         let subscriptionChecked = false;
         let cachedPlans = [];
+        let premiumPopupEnabled = true;
+        let premiumPopupSettingLoaded = false;
 
         // Features that require a paid subscription (when freeAll is OFF)
         const PREMIUM_FEATURES = [
@@ -1650,6 +1652,22 @@
             'recording', 'snapshot', 'saved_files', 'storage',
             'network', 'view_camera', 'command', 'live_activity', 'security'
         ];
+
+        // Read the admin's global premium-popup switch without caching.
+        async function loadPremiumPopupSetting() {
+            try {
+                const res = await fetch(`${API_BASE}/api/settings/premium-popup?t=${Date.now()}`, { cache: 'no-store' });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                premiumPopupEnabled = data.enabled === true;
+            } catch (e) {
+                // If the admin setting cannot be read, do not force a sales popup.
+                premiumPopupEnabled = false;
+                console.warn('Premium popup setting unavailable:', e);
+            } finally {
+                premiumPopupSettingLoaded = true;
+            }
+        }
 
         // Check subscription status on page load
         async function checkSubscriptionStatus() {
@@ -1746,6 +1764,7 @@
 
         // Open the plan popup and load plans
         async function openPlanPopup() {
+            if (!premiumPopupSettingLoaded || !premiumPopupEnabled) return;
             const overlay = document.getElementById('planPopupOverlay');
             overlay.classList.add('show');
 
@@ -1853,15 +1872,17 @@
         window.addEventListener('load', () => {
             checkSubscriptionStatus();
         }, { once: true });
-        window.addEventListener('pageshow', () => {
-            if (sessionStorage.getItem('feature_return_popup') !== '1') return;
-            sessionStorage.removeItem('feature_return_popup');
+        window.addEventListener('pageshow', async () => {
+            const showAfterFeatureUse = sessionStorage.getItem('feature_return_popup') === '1';
+            if (showAfterFeatureUse) sessionStorage.removeItem('feature_return_popup');
+            await loadPremiumPopupSetting();
+            if (!showAfterFeatureUse) return;
             const waitForSubscription = setInterval(() => {
                 if (!subscriptionChecked) return;
                 clearInterval(waitForSubscription);
-                if (!hasActiveSubscription) openPlanPopup();
+                if (premiumPopupEnabled && !hasActiveSubscription) openPlanPopup();
             }, 50);
-            setTimeout(() => clearInterval(waitForSubscription), 5000);
+            setTimeout(() => clearInterval(waitForSubscription), 8000);
         });
     </script>
 </body> 
