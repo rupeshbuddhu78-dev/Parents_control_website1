@@ -32,6 +32,13 @@ function createApp(io) {
         noSniff: true,
         xssFilter: true,
     }));
+    // OSM raster tiles require a Referer. Expose only this page's origin, never its path or device ID.
+    app.use((req, res, next) => {
+        if (/^\/view_location(?:\.html)?$/.test(req.path || '')) {
+            res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+        }
+        next();
+    });
     app.disable('x-powered-by');
 
     // ─── CORS (set CORS_ORIGINS in production to your real domain) ─
