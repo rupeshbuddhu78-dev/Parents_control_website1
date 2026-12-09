@@ -28,7 +28,8 @@ function setDevice(id, patch) {
     const prev = devices.get(id) || { deviceId: id, lastSeen: 0, isOnline: false };
     const next = { ...prev, ...patch, deviceId: id };
     if (typeof next.lastSeen === 'number' && next.lastSeen > 0) {
-        next.isOnline = (Date.now() - next.lastSeen) < ONLINE_WINDOW_MS;
+        const age = Date.now() - next.lastSeen;
+        next.isOnline = age >= 0 && age < ONLINE_WINDOW_MS;
     }
     devices.set(id, next);
     return next;
@@ -50,7 +51,8 @@ function getDeviceStatus(id) {
             version: '--',
         };
     }
-    const isOnline = d.lastSeen && (Date.now() - d.lastSeen) < ONLINE_WINDOW_MS;
+    const age = d.lastSeen ? Date.now() - Number(d.lastSeen) : Infinity;
+    const isOnline = age >= 0 && age < ONLINE_WINDOW_MS;
     return {
         id: id,
         deviceId: id,
@@ -110,4 +112,5 @@ module.exports = {
     getAllDevices,
     setCommand,
     consumeCommand,
+    ONLINE_WINDOW_MS,
 };

@@ -492,17 +492,12 @@ async function getAllDevices(req, res) {
             const rt = deviceService ? deviceService.getDeviceStatus(v.deviceId) : { isOnline: false };
             const lastSeen = meta.lastSeen || (rt.lastSeen || null);
 
-            // Check socket presence: if child socket is in the device room, it's definitely online
-            let socketOnline = false;
-            try {
-                const io = global.io;
-                if (io) {
-                    const room = io.sockets.adapter.rooms.get(v.deviceId);
-                    if (room && room.size > 0) socketOnline = true;
-                }
-            } catch (_) {}
-
-            const isOnline = !!(socketOnline || rt.isOnline || (lastSeen && (Date.now() - lastSeen) < (5 * 60 * 1000)));
+            // Online is based solely on the latest real child heartbeat; a
+            // parent socket or a stale child socket must not extend freshness.
+            const onlineWindowMs = deviceService && deviceService.ONLINE_WINDOW_MS || 60000;
+            const lastSeenAge = lastSeen ? Date.now() - Number(lastSeen) : Infinity;
+            const heartbeatFresh = lastSeenAge >= 0 && lastSeenAge < onlineWindowMs;
+            const isOnline = !!(heartbeatFresh || rt.isOnline);
             return {
                 deviceId: v.deviceId,
                 model: meta.model || rt.model || null,

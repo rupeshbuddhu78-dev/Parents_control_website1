@@ -1315,19 +1315,16 @@
                     document.getElementById('deviceName').innerHTML = `<i class="fa-solid fa-mobile-screen"></i> ${data.model || DEVICE_ID}`;
                     localStorage.setItem('last_model', data.model || DEVICE_ID);
                     document.getElementById('androidVer').innerText = data.version || "--";
-                    // Do not flip the UI on one stale 5-second poll. The Android
-                    // heartbeat runs independently, and Render/proxy responses can
-                    // occasionally arrive late. Require three consecutive stale
-                    // polls before showing Disconnected.
+                    // Last Seen is a child heartbeat, not parent-page activity.
+                    // Ignore any stale cached/server Online flag after 60 seconds.
                     var lastSeenAge = data.lastSeen ? (Date.now() - Number(data.lastSeen)) : Number.POSITIVE_INFINITY;
-                    var online = !!data.isOnline || lastSeenAge < 60000;
-                    if (lastSeenAge > 60000) online = false;
-                    if (!data.lastSeen && !data.isOnline) online = false;
+                    var online = !!data.lastSeen && lastSeenAge >= 0 && lastSeenAge < 60000;
                     if (online) {
+                        offlinePollStreak = 0;
                         setStatus(true);
                     } else {
                         offlinePollStreak++;
-                        if (offlinePollStreak >= 3) setStatus(false);
+                        setStatus(false);
                     }
                     var statusEl = document.getElementById('networkType');
                     if (online) {
@@ -1621,7 +1618,8 @@
                     if (!payload) return;
                     if (String(payload.deviceId).toUpperCase() !== String(DEVICE_ID).toUpperCase()) return;
                     clearTimeout(_statusDebounceTimer);
-                    if (payload.isOnline) {
+                    var eventFresh = payload.lastSeen && Date.now() - Number(payload.lastSeen) >= 0 && Date.now() - Number(payload.lastSeen) < 60000;
+                    if (payload.isOnline && eventFresh) {
                         setStatus(true);
                     } else {
                         // A single Socket.IO close can be transient on mobile data

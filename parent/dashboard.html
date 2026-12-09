@@ -648,6 +648,9 @@
                 try {
                     const res = await fetch(`${API_BASE}/api/device-status/${encodeURIComponent(deviceId)}`, { cache: 'no-store' });
                     const data = await res.json();
+                    const lastSeenMs = Number(data.lastSeen) || 0;
+                    const lastSeenAge = lastSeenMs ? Date.now() - lastSeenMs : Number.POSITIVE_INFINITY;
+                    const isOnline = lastSeenAge >= 0 && lastSeenAge < 60000;
                     const card = document.createElement('div');
                     card.className = 'device-card';
                     card.onclick = () => openDevice(deviceId);
@@ -657,12 +660,12 @@
                                 <div class="device-name">${data.model || deviceId}</div>
                                 <div class="device-id">${deviceId}</div>
                             </div>
-                            <div class="status-dot ${data.isOnline ? 'online' : 'offline'}"></div>
+                            <div class="status-dot ${isOnline ? 'online' : 'offline'}"></div>
                         </div>
                         <div class="device-meta">
                             <span class="meta-item"><i class="fa-solid fa-battery-half"></i> ${data.battery != null ? data.battery : 0}%</span>
                             <span class="meta-item"><i class="fa-solid fa-android"></i> ${data.version || '--'}</span>
-                            <span class="meta-item">${data.isOnline ? 'Online' : ('Offline' + (data.lastSeen ? ' · ' + new Date(data.lastSeen).toLocaleString() : ''))}</span>
+                            <span class="meta-item">${isOnline ? 'Online' : ('Offline' + (lastSeenMs ? ' · Last seen ' + new Date(lastSeenMs).toLocaleString() : ' · Never seen'))}</span>
                         </div>
                     `;
                     grid.appendChild(card);
@@ -802,8 +805,8 @@
                     if (!payload || !payload.deviceId) return;
                     var devId = String(payload.deviceId).toUpperCase();
                     clearTimeout(_timers[devId]);
-                    if (payload.isOnline) {
-                        // Online: update immediately
+                    if (payload.isOnline && payload.lastSeen && Date.now() - Number(payload.lastSeen) >= 0 && Date.now() - Number(payload.lastSeen) < 60000) {
+                        // Online events are accepted only while their heartbeat is fresh.
                         updateDeviceCardStatus(devId, true);
                     } else {
                         // Offline: wait 8s to avoid flicker

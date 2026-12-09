@@ -3,6 +3,7 @@
 const deviceService = require('../services/device.service');
 const dbService = require('../services/database.service');
 const DeviceMeta = require('../models/DeviceMeta');
+const { ONLINE_WINDOW_MS } = deviceService;
 
 // GET /api/admin/all-devices
 function getAllDevices(req, res) {
@@ -31,8 +32,9 @@ async function getDeviceStatus(req, res) {
                     }).lean();
                 }
                 if (meta) {
-                    const lastSeen = meta.lastSeen || (meta.updatedAt ? new Date(meta.updatedAt).getTime() : 0);
-                    const isOnline = lastSeen && (Date.now() - lastSeen) < 60000;
+                    // Only the explicit child heartbeat timestamp determines freshness.
+                    // updatedAt may change for unrelated metadata edits and is not a heartbeat.
+                    const lastSeen = Number(meta.lastSeen) || 0;
                     deviceService.setDevice(id, {
                         model: meta.model || status.model,
                         manufacturer: meta.manufacturer,
@@ -48,29 +50,16 @@ async function getDeviceStatus(req, res) {
                         lon: meta.lastLocation && (meta.lastLocation.longitude || meta.lastLocation.lon),
                     });
                     status = deviceService.getDeviceStatus(id);
-                    if (!status.isOnline && isOnline) status.isOnline = true;
                 }
             } catch (e) {
                 console.warn('getDeviceStatus hydrate', e.message);
             }
         }
 
-// Online from lastSeen only. Room size is NOT used — parent tab joins same room
-        // and was forcing Connected after app delete / network off.
-        try {
-            const io = global.io;
-            if (io) {
-                const room = io.sockets.adapter.rooms.get(id);
-                if (room && room.size > 0) {
-                    let childPresent = false;
-                    for (const sid of room) {
-                        const s = io.sockets.sockets.get(sid);
-                        if (s && s.data && s.data.isChildDevice) { childPresent = true; break; }
-                    }
-                    if (childPresent) status.isOnline = true;
-                }
-            }
-        } catch (_) {}
+// The parent tab shares this room, so room membership must never imply online.
+        // Require a recent real device heartbeat even if an old socket event said online.
+        const lastSeenAge = status.lastSeen ? Date.now() - Number(status.lastSeen) : Infinity;
+        status.isOnline = lastSeenAge >= 0 && lastSeenAge < ONLINE_WINDOW_MS;
 
         res.json(status);
     } catch (e) {
