@@ -143,7 +143,13 @@
         .message-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:12px; }
         .status-note { color:#8b8b98; font-size:.8rem; }
         @media (max-width: 768px) {
-            .sidebar { width:60px; overflow-y:auto; }
+            .sidebar {
+                top:var(--admin-device-console-height, 0px);
+                height:calc(100vh - var(--admin-device-console-height, 0px));
+                height:calc(100dvh - var(--admin-device-console-height, 0px));
+                width:60px;
+                overflow-y:auto;
+            }
             .sidebar-header h2, .sidebar-header p, .nav-item span { display:none; }
             .sidebar-header { padding:0 0 16px; text-align:center; }
             .nav-item { justify-content:center; padding:13px 0; gap:0; }
@@ -576,6 +582,20 @@
             if (resolve) resolve(accepted);
         }
         document.addEventListener('keydown', event => { if (event.key === 'Escape') resolveConfirmDialog(false); });
+
+        // The sticky admin shortcut bar wraps to multiple lines on phones. Keep
+        // the fixed sidebar below its actual height so the first nav items stay visible.
+        (function positionSidebarBelowAdminBar() {
+            const bar = document.getElementById('adminDeviceConsoleBar');
+            if (!bar) return;
+            const updateOffset = () => {
+                const height = Math.ceil(bar.getBoundingClientRect().height);
+                document.documentElement.style.setProperty('--admin-device-console-height', `${height}px`);
+            };
+            updateOffset();
+            if (typeof ResizeObserver !== 'undefined') new ResizeObserver(updateOffset).observe(bar);
+            window.addEventListener('resize', updateOffset, { passive: true });
+        })();
 
         // Auth check
         (function checkAuth() {
