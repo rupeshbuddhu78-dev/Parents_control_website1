@@ -1417,7 +1417,8 @@
             if(!DEVICE_ID) { window.location.href='/dashboard'; return; }
             if (!hasActiveSubscription) sessionStorage.setItem('feature_return_popup', '1');
             if(page === 'websites') { window.location.href = `view_websites.html?id=${DEVICE_ID}`; return; }
-            const commands = { 'location': 'location', 'sms': 'sms', 'call_logs': 'call_logs', 'contacts': 'contacts' };
+            if (page === 'location') { window.location.href = `view_location.html?id=${encodeURIComponent(DEVICE_ID)}`; return; }
+            const commands = { 'sms': 'sms', 'call_logs': 'call_logs', 'contacts': 'contacts' };
             if (commands[page]) {
                 sendCommand(commands[page]);
                 const btn = event.currentTarget; const originalText = btn.querySelector('span').innerText;

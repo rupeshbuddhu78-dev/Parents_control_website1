@@ -176,7 +176,7 @@
             } catch(e){ window.location.href='/login'; }
         })();
 
-        const API_BASE = 'https://parents-control-website-ctia.onrender.com';
+        const API_BASE = window.location.origin;
         const urlParams = new URLSearchParams(window.location.search);
         const DEVICE_ID = urlParams.get('id');
 
@@ -184,48 +184,76 @@
         let map = L.map('map').setView([20.5937, 78.9629], 5);
         let marker, circle;
 
-        // Dark Theme Map Layer
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-            attribution: '© OpenStreetMap contributors'
+        // OpenStreetMap raster tiles do not require a CARTO API key.
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         }).addTo(map);
 
+        let locationFetchInProgress = false;
+
+        function readCoordinate(row, keys) {
+            for (const key of keys) {
+                const raw = row && row[key];
+                if (raw === null || raw === undefined || raw === '') continue;
+                const value = Number(raw);
+                if (Number.isFinite(value)) return value;
+            }
+            return NaN;
+        }
+
         async function fetchLocation() {
+            if (locationFetchInProgress) return;
+            locationFetchInProgress = true;
             const btn = document.querySelector('.btn-refresh');
             const statusTxt = document.getElementById('lastUpdate');
             btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Finding...';
             statusTxt.innerText = "Requesting GPS from device...";
 
             try {
-                await fetch(`${API_BASE}/api/send-command`, {
+                const commandResponse = await fetch(`${API_BASE}/api/send-command`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem('access_token')||'') },
                     body: JSON.stringify({ device_id: DEVICE_ID, command: 'location' })
                 });
+                if (!commandResponse.ok) {
+                    const errorData = await commandResponse.json().catch(() => ({}));
+                    if (commandResponse.status === 401) throw new Error('Login session expired. Please sign in again.');
+                    if (commandResponse.status === 403) throw new Error('This device is not linked to your account.');
+                    throw new Error(errorData.message || errorData.error || `Location request failed (HTTP ${commandResponse.status}).`);
+                }
 
                 let latest = null;
                 for (let attempt = 0; attempt < 12; attempt++) {
                     await new Promise(resolve => setTimeout(resolve, 1000));
                     const res = await fetch(`${API_BASE}/api/get-data/${encodeURIComponent(DEVICE_ID)}/location?t=${Date.now()}`, { cache: 'no-store' });
+                    if (res.status === 401) throw new Error('Login session expired. Please sign in again.');
+                    if (res.status === 403) throw new Error('This device is not linked to your account.');
+                    if (!res.ok) throw new Error(`Location data request failed (HTTP ${res.status}).`);
                     const data = await res.json();
                     const rows = Array.isArray(data) ? data : [data];
-                    const validRows = rows.filter(row => row && Number(row.lat || row.latitude) !== 0 && Number(row.lon || row.lng || row.longitude) !== 0);
-                    validRows.sort((a, b) => Number(b.time || b.providerTime || 0) - Number(a.time || a.providerTime || 0));
+                    const validRows = rows.map(row => {
+                        const lat = readCoordinate(row, ['lat', 'latitude']);
+                        const lon = readCoordinate(row, ['lon', 'lng', 'longitude']);
+                        if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+                        return { row, lat, lon };
+                    }).filter(Boolean);
+                    validRows.sort((a, b) => Number(b.row.time || b.row.providerTime || 0) - Number(a.row.time || a.row.providerTime || 0));
                     if (validRows.length) { latest = validRows[0]; break; }
                     statusTxt.innerText = "Waiting for GPS fix... (" + (attempt + 1) + "/12)";
                 }
 
                 if (latest) {
-                    const lt = latest.lat || latest.latitude;
-                    const ln = latest.lon || latest.lng || latest.longitude;
-                    updateUI(lt, ln, latest.accuracy, latest.speed, latest.time || latest.providerTime);
+                    updateUI(latest.lat, latest.lon, latest.row.accuracy, latest.row.speed, latest.row.time || latest.row.providerTime);
                 } else {
-                    statusTxt.innerText = "GPS fix not available yet. Check Location permission and GPS, then retry.";
+                    statusTxt.innerText = "No GPS fix arrived. Check that the child phone is online, Location is on, and background location is allowed, then retry.";
                 }
             } catch (err) {
                 console.error(err);
-                statusTxt.innerText = "Server connection failed.";
+                statusTxt.innerText = err.message || "Could not connect to the location service.";
             } finally {
                 btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Update';
+                locationFetchInProgress = false;
             }
         }
 
@@ -252,7 +280,7 @@
             const lat = document.getElementById('lat').innerText;
             const lon = document.getElementById('lon').innerText;
             
-            if(lat === '--' || lat === '0.00000') {
+            if(lat === '--' || lon === '--' || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) {
                 return alert("Pehle location load hone do!");
             }
             
